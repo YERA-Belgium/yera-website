@@ -5,6 +5,7 @@ export function prepareArticle(content:string){
  $('h1,h2,h3,h4,h5,p > strong:first-child').each((_,node)=>{
   const el=$(node);const label=el.text().trim();
   if(label.length<4||label.length>100||contents.some(item=>item.label===label))return;
+  if(node.tagName==='strong'&&/^[“"‘']/.test(label))return;
   if(node.tagName==='strong'&&el.parent().contents().first()[0]!==node)return;
   const id=el.attr('id')||`section-${contents.length+1}`;el.attr('id',id);contents.push({id,label});
  });
