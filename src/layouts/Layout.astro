@@ -3,6 +3,7 @@ import '@/styles/global.css';
 import { url } from '@/lib/utils';
 import { buttonVariants } from '@/components/ui/button';
 import site from '@/data/site.json';
+import {getArticleLocale} from '@/lib/articles';
 import YeraLogo from '@/assets/yera-logo.svg';
 import sourceSerifLatin from '@fontsource-variable/source-serif-4/files/source-serif-4-latin-wght-normal.woff2?url';
 import manropeLatin from '@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2?url';
@@ -10,13 +11,125 @@ interface Props {title?:string;description?:string;noindex?:boolean;locale?:'en'
 const {title='Young Energy Reviewers Association',description='Young Energy Reviewers Association',noindex=false,locale='en',animatePage=true}=Astro.props;
 const copy=site.messages[locale];
 const prefix=locale==='nl'?'nl/':'';
-const navigation=[{label:copy.navigation.home,path:''},{label:copy.navigation.articles,path:'articles/'},{label:copy.navigation.events,path:'events/'},{label:copy.navigation.about,path:'about/'}];
+const navigation=[{key:'home',path:''},{key:'articles',path:'articles/'},{key:'events',path:'events/'},{key:'about',path:'about/'}] as const;
+const localizedNavigation=navigation.map(item=>({
+ path:item.path,
+ label:copy.navigation[item.key],
+ englishLabel:site.messages.en.navigation[item.key],
+ dutchLabel:site.messages.nl.navigation[item.key],
+ englishPath:url(item.path),
+ dutchPath:url(`nl/${item.path}`)
+}));
 const canonical=new URL(Astro.url.pathname,Astro.site);
 const currentPath=Astro.url.pathname.replace(import.meta.env.BASE_URL,'').replace(/^nl\//,'');
 const translated=['','articles/','events/','about/','board/','alumni/','contact/'].includes(currentPath)?currentPath:'';
+const normalizedPath=Astro.url.pathname.replace(/\/+$/,'');
+const currentArticle=site.articles.find(article=>{
+ const articlePath=`/${article.path.replace(/\/+$/,'')}`;
+ return normalizedPath===articlePath||normalizedPath.endsWith(articlePath);
+});
+const articleTranslation='translation' in (currentArticle||{})&&typeof currentArticle?.translation==='string'?currentArticle.translation:'';
+const currentArticleLocale=currentArticle?getArticleLocale(currentArticle):locale;
+const targetArticleLocale=currentArticleLocale==='nl'?'en':'nl';
+const matchingTranslation=!articleTranslation&&currentArticle
+ ?site.articles.find(article=>getArticleLocale(article)===targetArticleLocale&&article.title.trim().toLowerCase()===currentArticle.title.trim().toLowerCase())
+ :undefined;
+const articleLanguageLink=articleTranslation
+ ?url(articleTranslation)
+ :matchingTranslation
+   ?url(matchingTranslation.path)
+   :undefined;
+const articleUnavailable=!!currentArticle&&!articleLanguageLink;
+const unavailableListUrl=targetArticleLocale==='nl'?url('nl/articles/'):url('articles/');
+// Untranslated article: without JS, fall back to the other language's article list instead of the homepage.
+const languageLink=articleLanguageLink||(articleUnavailable?unavailableListUrl:url(locale==='en'?'nl/'+translated:translated));
 ---
-<!doctype html><html lang={locale}><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>{title} | YERA</title><meta name="description" content={description}/><link rel="canonical" href={canonical}/><link rel="icon" href={url(site.favicon)}/><link rel="preload" href={sourceSerifLatin} as="font" type="font/woff2" crossorigin/><link rel="preload" href={manropeLatin} as="font" type="font/woff2" crossorigin/><meta name="theme-color" content="#102541"/><meta property="og:title" content={`${title} | YERA`}/><meta property="og:description" content={description}/><meta property="og:type" content="website"/><meta property="og:url" content={canonical}/>{noindex&&<meta name="robots" content="noindex"/>}<script data-goatcounter="https://yera.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script></head><body>
-<a class="skip-link" href="#main">Skip to content</a><header class="site-header"><div class="container header-inner"><a class="wordmark" href={url(prefix)} aria-label="YERA home"><YeraLogo role="img" aria-label="YERA — Young Energy Reviewers Association"/></a><span class="brand-caption">Young Energy Reviewers<br/>Association · Leuven</span><nav class="desktop-nav" aria-label="Main navigation">{navigation.map(item=><a href={url(prefix+item.path)} aria-current={Astro.url.pathname===url(prefix+item.path)?'page':undefined}>{item.label}</a>)}<a class="language-link" href={url(locale==='en'?'nl/'+translated:translated)} lang={locale==='en'?'nl':'en'}>{locale==='en'?'NL':'EN'}</a></nav><a class:list={['header-cta',buttonVariants({size:'sm'})]} href={url(prefix+'contact/')}>{copy.navigation.contact}</a><div class="mobile-header-controls"><a class="mobile-language-link" href={url(locale==='en'?'nl/'+translated:translated)} lang={locale==='en'?'nl':'en'} aria-label={locale==='en'?'Switch to Dutch':'Switch to English'}>{locale==='en'?'NL':'EN'}</a><span class="mobile-header-divider" aria-hidden="true"></span><details class="mobile-nav"><summary>Menu</summary><nav aria-label="Mobile navigation">{navigation.map(item=><a href={url(prefix+item.path)} aria-current={Astro.url.pathname===url(prefix+item.path)?'page':undefined}>{item.label}</a>)}<a href={url(prefix+'contact/')} aria-current={Astro.url.pathname===url(prefix+'contact/')?'page':undefined}>{copy.navigation.contact}</a></nav></details></div></div></header>
+<!doctype html><html lang={currentArticleLocale}><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>{title} | YERA</title><meta name="description" content={description}/><link rel="canonical" href={canonical}/><link rel="icon" href={url(site.favicon)}/><link rel="preload" href={sourceSerifLatin} as="font" type="font/woff2" crossorigin/><link rel="preload" href={manropeLatin} as="font" type="font/woff2" crossorigin/><meta name="theme-color" content="#102541"/><meta property="og:title" content={`${title} | YERA`}/><meta property="og:description" content={description}/><meta property="og:type" content="website"/><meta property="og:url" content={canonical}/>{noindex&&<meta name="robots" content="noindex"/>}<script data-goatcounter="https://yera.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script></head><body>
+<a class="skip-link" href="#main">Skip to content</a><header class="site-header" lang={locale}><div class="container header-inner"><a class="wordmark" href={url(prefix)} data-site-href-en={url('')} data-site-href-nl={url('nl/')} aria-label="YERA home"><YeraLogo role="img" aria-label="YERA — Young Energy Reviewers Association"/></a><span class="brand-caption">Young Energy Reviewers<br/>Association · Leuven</span><nav class="desktop-nav" aria-label="Main navigation">{localizedNavigation.map(item=><a href={url(prefix+item.path)} data-site-label-en={item.englishLabel} data-site-label-nl={item.dutchLabel} data-site-href-en={item.englishPath} data-site-href-nl={item.dutchPath} aria-current={Astro.url.pathname===url(prefix+item.path)?'page':undefined}>{item.label}</a>)}<a class="language-link" href={languageLink} data-article-language-unavailable={articleUnavailable?'true':undefined} data-site-language-switch={articleUnavailable?'true':undefined} data-available-locale={currentArticleLocale} lang={locale==='en'?'nl':'en'}>{locale==='en'?'NL':'EN'}</a></nav><a class:list={['header-cta',buttonVariants({size:'sm'})]} href={url(prefix+'contact/')} data-site-label-en={site.messages.en.navigation.contact} data-site-label-nl={site.messages.nl.navigation.contact} data-site-href-en={url('contact/')} data-site-href-nl={url('nl/contact/')}>{copy.navigation.contact}</a><div class="mobile-header-controls"><a class="mobile-language-link" href={languageLink} data-article-language-unavailable={articleUnavailable?'true':undefined} data-site-language-switch={articleUnavailable?'true':undefined} data-available-locale={currentArticleLocale} lang={locale==='en'?'nl':'en'} aria-label={locale==='en'?'Switch to Dutch':'Switch to English'}>{locale==='en'?'NL':'EN'}</a><span class="mobile-header-divider" aria-hidden="true"></span><details class="mobile-nav"><summary>Menu</summary><nav aria-label="Mobile navigation">{localizedNavigation.map(item=><a href={url(prefix+item.path)} data-site-label-en={item.englishLabel} data-site-label-nl={item.dutchLabel} data-site-href-en={item.englishPath} data-site-href-nl={item.dutchPath} aria-current={Astro.url.pathname===url(prefix+item.path)?'page':undefined}>{item.label}</a>)}<a href={url(prefix+'contact/')} data-site-label-en={site.messages.en.navigation.contact} data-site-label-nl={site.messages.nl.navigation.contact} data-site-href-en={url('contact/')} data-site-href-nl={url('nl/contact/')} aria-current={Astro.url.pathname===url(prefix+'contact/')?'page':undefined}>{copy.navigation.contact}</a></nav></details></div></div></header>
 <main id="main" class:list={{'page-content-enter':animatePage}}><slot/></main>
-<footer class="site-footer"><div class="container"><div class="footer-top"><div class="footer-brand"><a class="wordmark" href={url(prefix)}><img src={url(site.logo)} alt="YERA" width="300" height="110"/></a><p>Young Energy Reviewers Association<br/>Leuven</p></div><nav class="footer-links" aria-label="Footer navigation"><strong>YERA</strong>{navigation.map(item=><a href={url(prefix+item.path)}>{item.label}</a>)}<a href={url(prefix+'board/')}>{copy.navigation.formerBoards}</a><a href={url(prefix+'alumni/')}>{copy.alumni.title}</a></nav><div class="footer-links"><strong>{copy.footer.socials}</strong><a href="mailto:info@yera.be">info@yera.be</a><a href="https://www.linkedin.com/company/yera-young-energy-reviewers-association/">LinkedIn</a><a href="https://www.facebook.com/YeraBelgium">Facebook</a><a href="https://www.instagram.com/yera_belgium/">Instagram</a></div></div><div class="footer-bottom"><span>© {new Date().getFullYear()} YERA vzw</span></div></div></footer>
+{articleUnavailable&&<dialog class="article-language-dialog" id="article-language-dialog" aria-labelledby="article-language-dialog-title" lang={locale} data-article-locale={currentArticleLocale} data-page-locale={locale}>
+ <div class="article-language-dialog-content">
+  <span class="eyebrow" data-site-label-en="Language" data-site-label-nl="Taal">{locale==='nl'?'Taal':'Language'}</span>
+  <h2 id="article-language-dialog-title" data-site-label-en={currentArticleLocale==='nl'?'This article is only available in Dutch':'This article is only available in English'} data-site-label-nl={currentArticleLocale==='nl'?'Dit artikel is alleen beschikbaar in het Nederlands':'Dit artikel is alleen beschikbaar in het Engels'}>{currentArticleLocale==='nl'?(locale==='nl'?'Dit artikel is alleen beschikbaar in het Nederlands':'This article is only available in Dutch'):(locale==='nl'?'Dit artikel is alleen beschikbaar in het Engels':'This article is only available in English')}</h2>
+  <p data-site-label-en="Go back to the article list to browse other articles." data-site-label-nl="Ga terug naar het artikeloverzicht om andere artikels te bekijken.">{locale==='nl'?'Ga terug naar het artikeloverzicht om andere artikels te bekijken.':'Go back to the article list to browse other articles.'}</p>
+  <div class="article-language-dialog-actions">
+   <button type="button" class="article-language-dialog-close" data-site-label-en="Stay here" data-site-label-nl="Blijf hier">{locale==='nl'?'Blijf hier':'Stay here'}</button>
+   <a class={buttonVariants({size:'sm'})} href={unavailableListUrl} data-site-label-en="Go to English article list" data-site-label-nl="Naar Nederlandstalige artikels" data-site-href-en={url('articles/')} data-site-href-nl={url('nl/articles/')}>{targetArticleLocale==='nl'?'Naar Nederlandstalige artikels':'Go to English article list'}</a>
+  </div>
+ </div>
+</dialog>}
+<footer class="site-footer" lang={locale}><div class="container"><div class="footer-top"><div class="footer-brand"><a class="wordmark" href={url(prefix)} data-site-href-en={url('')} data-site-href-nl={url('nl/')}><img src={url(site.logo)} alt="YERA" width="300" height="110"/></a><p>Young Energy Reviewers Association<br/>Leuven</p></div><nav class="footer-links" aria-label="Footer navigation"><strong>YERA</strong>{localizedNavigation.map(item=><a href={url(prefix+item.path)} data-site-label-en={item.englishLabel} data-site-label-nl={item.dutchLabel} data-site-href-en={item.englishPath} data-site-href-nl={item.dutchPath}>{item.label}</a>)}<a href={url(prefix+'board/')} data-site-label-en={site.messages.en.navigation.formerBoards} data-site-label-nl={site.messages.nl.navigation.formerBoards} data-site-href-en={url('board/')} data-site-href-nl={url('nl/board/')}>{copy.navigation.formerBoards}</a><a href={url(prefix+'alumni/')} data-site-label-en={site.messages.en.alumni.title} data-site-label-nl={site.messages.nl.alumni.title} data-site-href-en={url('alumni/')} data-site-href-nl={url('nl/alumni/')}>{copy.alumni.title}</a></nav><div class="footer-links"><strong data-site-label-en={site.messages.en.footer.socials} data-site-label-nl={site.messages.nl.footer.socials}>{copy.footer.socials}</strong><a href="mailto:info@yera.be">info@yera.be</a><a href="https://www.linkedin.com/company/yera-young-energy-reviewers-association/">LinkedIn</a><a href="https://www.facebook.com/YeraBelgium">Facebook</a><a href="https://www.instagram.com/yera_belgium/">Instagram</a></div></div><div class="footer-bottom"><span>© {new Date().getFullYear()} YERA vzw</span></div></div></footer>
+{articleUnavailable&&<script>
+ const links=document.querySelectorAll<HTMLAnchorElement>('[data-site-language-switch="true"]');
+ const dialog=document.querySelector<HTMLDialogElement>('#article-language-dialog');
+ const closeButton=dialog?.querySelector<HTMLButtonElement>('.article-language-dialog-close');
+ // Read both languages from the server-rendered dialog: the route folder (/article/ vs /article-english/)
+ // does not always match the article's real language, so <html lang> alone cannot be trusted.
+ const toLocale=(value:string|undefined):'en'|'nl'=>value==='nl'?'nl':'en';
+ const articleLocale=toLocale(dialog?.dataset.articleLocale);
+ const chrome=document.querySelectorAll<HTMLElement>('.site-header,.site-footer,#article-language-dialog');
+ // The menus always start in the page's own language; they only change when the reader clicks the toggle.
+ let siteLocale=toLocale(dialog?.dataset.pageLocale);
+ const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
+ const CLOSE_MS=200; // matches .is-closing (article-language-dialog-out) in global.css
+ const main=document.querySelector<HTMLElement>('#main');
+ // Behave like switching language on any other page: the menu changes instantly and only the page
+ // content replays the standard page-enter animation (.page-content-enter → page-content-in).
+ const replayPageEnter=()=>{
+  if(!main)return;
+  main.classList.remove('page-content-enter');
+  void main.offsetWidth; // force a reflow so the animation restarts
+  main.classList.add('page-content-enter');
+ };
+ const applySiteLocale=(nextLocale:'en'|'nl')=>{
+  siteLocale=nextLocale;
+  chrome.forEach(element=>{element.lang=nextLocale;});
+  document.querySelectorAll<HTMLElement>('[data-site-label-en][data-site-label-nl]').forEach(element=>{
+   element.textContent=element.dataset[`siteLabel${nextLocale==='en'?'En':'Nl'}`]||'';
+  });
+  document.querySelectorAll<HTMLAnchorElement>('[data-site-href-en][data-site-href-nl]').forEach(link=>{
+   link.href=link.dataset[`siteHref${nextLocale==='en'?'En':'Nl'}`]||link.href;
+  });
+  links.forEach(link=>{
+   const buttonLocale=nextLocale==='en'?'nl':'en';
+   link.textContent=buttonLocale.toUpperCase();
+   link.lang=buttonLocale;
+   // Label is in the current chrome language.
+   link.setAttribute('aria-label',nextLocale==='en'?'Switch to Dutch':'Schakel over naar Engels');
+  });
+  replayPageEnter();
+ };
+ const openDialog=()=>{
+  if(!dialog||typeof dialog.showModal!=='function')return;
+  dialog.classList.remove('is-closing');
+  if(!dialog.open)dialog.showModal();
+ };
+ // Play the exit animation before actually closing (Esc, "Stay here" and backdrop click alike).
+ const closeDialog=()=>{
+  if(!dialog?.open||dialog.classList.contains('is-closing'))return;
+  if(reducedMotion.matches){dialog.close();return;}
+  dialog.classList.add('is-closing');
+  let done=false;
+  const finish=()=>{
+   if(done||!dialog.classList.contains('is-closing'))return;
+   done=true;
+   dialog.classList.remove('is-closing');
+   dialog.close();
+  };
+  dialog.addEventListener('animationend',finish,{once:true});
+  window.setTimeout(finish,CLOSE_MS+80); // fallback if animationend never fires
+ };
+ links.forEach(link=>link.addEventListener('click',event=>{
+  event.preventDefault();
+  const nextLocale=siteLocale==='en'?'nl':'en';
+  applySiteLocale(nextLocale);
+  // Only warn when switching away from the article's language, not when switching back to it.
+  if(nextLocale!==articleLocale)openDialog();
+ }));
+ closeButton?.addEventListener('click',closeDialog);
+ dialog?.addEventListener('cancel',event=>{event.preventDefault();closeDialog();});
+ dialog?.addEventListener('click',event=>{
+  if(event.target===dialog)closeDialog();
+ });
+</script>}
 </body></html>

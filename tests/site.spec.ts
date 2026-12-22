@@ -71,3 +71,54 @@ test('topic links preserve filters and article contents reach original sections'
  await expect(page.locator('#references')).toBeInViewport();
  expect(await page.locator('.source-text a[href^="http"]').count()).toBeGreaterThan(0);
 });
+test('language toggle on an untranslated article keeps the reader on the page',async({page})=>{
+ const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
+ const articleUrl='/article/ammoniak-het-nieuwe-waterstof/';
+ await page.goto(articleUrl);
+ await expect(page.locator('.article-intro h1 .article-language-badge')).toHaveText('NL');
+ await expect(page.locator('.reading-meta .original-category')).toHaveCount(0);
+ const toggle=page.locator('.desktop-nav .language-link');
+ await expect(toggle).toHaveAttribute('href',/\/articles\/$/);
+ const dialog=page.locator('#article-language-dialog');
+ await toggle.click();
+ await expect(dialog).toBeVisible();
+ await expect(page).toHaveURL(new RegExp(articleUrl+'$'));
+ await expect(page.locator('html')).toHaveAttribute('lang','nl');
+ await expect(page.locator('.site-header')).toHaveAttribute('lang','en');
+ await dialog.getByRole('button',{name:'Stay here'}).click();
+ await expect(dialog).toBeHidden();
+ // Switching back to the article's own language shows no dialog, however many times you toggle.
+ for(let i=0;i<2;i++){
+  await toggle.click();
+  await expect(toggle).toHaveText('EN');
+  await expect(dialog).toBeHidden();
+  await toggle.click();
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button',{name:'Stay here'}).click();
+ }
+ // Menus are never switched automatically: a reload starts in the page's own language.
+ await page.reload();
+ await expect(toggle).toHaveText('EN');
+ await expect(page.locator('.site-header')).toHaveAttribute('lang','nl');
+ await expect(dialog).toBeHidden();
+ expect(errors).toEqual([]);
+});
+test('English article stored under the Dutch route: switching to English shows no pop-up',async({page})=>{
+ await page.goto('/article/the-oil-price-on-a-rollercoaster/');
+ await expect(page.locator('html')).toHaveAttribute('lang','en');
+ await expect(page.locator('.article-intro h1 .article-language-badge')).toHaveText('EN');
+ const toggle=page.locator('.desktop-nav .language-link');
+ const dialog=page.locator('#article-language-dialog');
+ await expect(toggle).toHaveText('EN');
+ await toggle.click();
+ await expect(toggle).toHaveText('NL');
+ await expect(dialog).toBeHidden();
+ await toggle.click();
+ await expect(dialog).toBeVisible();
+ await expect(dialog.locator('h2')).toHaveText('Dit artikel is alleen beschikbaar in het Engels');
+ // Esc plays the exit animation, then closes.
+ await page.keyboard.press('Escape');
+ await expect(dialog).toHaveClass(/is-closing/);
+ await expect(dialog).toBeHidden();
+ await expect(dialog).not.toHaveClass(/is-closing/);
+});
